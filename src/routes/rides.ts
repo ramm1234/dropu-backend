@@ -48,15 +48,51 @@ ridesRouter.post("/", zValidator("json", publishSchema), async (c) => {
   return c.json({ data: { ...body } });
 });
 
-// GET /api/rides/search?category= — search rides for passengers
+// GET /api/rides/search?category= — search active available rides for passengers
 ridesRouter.get("/search", async (c) => {
   const category = c.req.query("category") || "Intercity";
+  const now = Date.now();
+
+  // Find rides in this category that do not have an accepted booking request
   const rows = await prisma.rides.findMany({
-    where: { category },
+    where: {
+      category,
+      ride_requests: {
+        none: {
+          status: "accepted",
+        },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
-  return c.json({ data: rows.map(serializeRide) });
+
+  // Filter only rides that are currently within their availability period
+  // A driver's ride is only shown until availability window ends:
+  // availabilityEndTime = startTime + (hours * 3600 * 1000)
+  const activeRides = rows.filter((ride) => {
+    let startTime = 0;
+    try {
+      startTime = new Date(ride.date).getTime();
+    } catch {
+      startTime = 0;
+    }
+    if (!startTime || isNaN(startTime)) {
+      try {
+        startTime = new Date(ride.createdAt).getTime();
+      } catch {
+        startTime = 0;
+      }
+    }
+    const durationHours = typeof ride.hours === "number" && ride.hours > 0 ? ride.hours : 1;
+    const availabilityEndTime = startTime + durationHours * 60 * 60 * 1000;
+
+    // Must still be available (end time is in the future)
+    return availabilityEndTime > now;
+  });
+
+  return c.json({ data: activeRides.map(serializeRide) });
 });
+
 
 // GET /api/rides/driver?phone= — get all rides posted by a specific driver
 ridesRouter.get("/driver", async (c) => {
