@@ -21,18 +21,33 @@ usersRouter.get("/:phone", async (c) => {
   return c.json({ data: user });
 });
 
+// Demo profiles for the Google Play review accounts. Mirrors
+// scripts/seed-review-demo.ts so the reviewer works even before DB seeding runs.
+const REVIEWER_PROFILES: Record<string, Record<string, unknown>> = {
+  "google-review@dropu.app": {
+    phone: "+919999999999",
+    fullName: "Google Reviewer",
+    email: "google-review@dropu.app",
+    role: "customer",
+  },
+  "google-review-driver@dropu.app": {
+    phone: "+919999999998",
+    fullName: "Google Reviewer Driver",
+    email: "google-review-driver@dropu.app",
+    role: "driver",
+    vehicleModel: "Maruti Swift",
+    vehicleColor: "White",
+    vehicleNumber: "DL 3C RV 0001",
+    bio: "Test driver account used for Google Play review.",
+  },
+};
+
 // Get user profile by email (used for email-OTP login)
 usersRouter.get("/by-email/:email", async (c) => {
   const email = c.req.param("email");
-  if (email.toLowerCase() === "google-review@dropu.app") {
-    return c.json({
-      data: {
-        phone: "+919999999999",
-        fullName: "Google Reviewer",
-        email: "google-review@dropu.app",
-        role: "customer",
-      },
-    });
+  const reviewerProfile = REVIEWER_PROFILES[email.trim().toLowerCase()];
+  if (reviewerProfile) {
+    return c.json({ data: reviewerProfile });
   }
   const user = await prisma.users.findUnique({ where: { email } });
   if (!user) return c.json({ error: { message: "User not found" } }, 404);
@@ -85,7 +100,7 @@ usersRouter.post(
   }
 );
 
-// Partially update profile fields (bio, vehicle details) without touching the rest
+// Partially update profile fields (bio, vehicle details, profile photo) without touching the rest
 usersRouter.patch(
   "/:phone",
   zValidator("json", z.object({
@@ -93,6 +108,7 @@ usersRouter.patch(
     vehicleModel: z.string().max(191).optional(),
     vehicleColor: z.string().max(191).optional(),
     vehicleNumber: z.string().max(191).optional(),
+    avatarUrl: z.string().url().optional(),
   })),
   async (c) => {
     const phone = c.req.param("phone");
